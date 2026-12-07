@@ -27,3 +27,25 @@ func Parse[T any](path string, f func(string) T) []T {
 	}
 	return out
 }
+
+// ParseToMap applies f to every line and stores each value under its key.
+// A repeated key keeps the value from the last line.
+func ParseToMap[T any](path string, f func(string) (string, T)) map[string]T {
+	out := make(map[string]T)
+	for _, line := range Lines(path) {
+		key, value := f(line)
+		out[key] = value
+	}
+	return out
+}
+
+// ParseToMultiMap is like ParseToMap but keeps every value for a repeated key,
+// in line order.
+func ParseToMultiMap[T any](path string, f func(string) (string, T)) map[string][]T {
+	out := make(map[string][]T)
+	for _, line := range Lines(path) {
+		key, value := f(line)
+		out[key] = append(out[key], value)
+	}
+	return out
+}
