@@ -4,7 +4,7 @@
 | --- | ----------------------------------- |
 | 1   | C#                                  |
 | 2   | C#                                  |
-| 3   | Pen & Paper + Excel (not committed) |
+| 3   | Go (first Pen & Paper + Excel)      |
 | 4   | Go                                  |
 | 5   | Go                                  |
 | 6   | Go                                  |
