@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/mjsmith11/AOC/lib/input"
+	"github.com/mjsmith11/AOC/lib/types"
 )
 
 // Grid is a rectangular grid of characters, stored row by row.
@@ -66,6 +67,45 @@ func (g *Grid) FindFirst(match func(byte) bool) (x, y int, ok bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+// FindAll returns every position (row by row) whose character satisfies match.
+func (g *Grid) FindAll(match func(byte) bool) []types.Point2D {
+	var out []types.Point2D
+	for y := range g.Height() {
+		for x := range g.Width() {
+			if match(g.At(x, y)) {
+				out = append(out, types.Point2D{X: x, Y: y})
+			}
+		}
+	}
+	return out
+}
+
+// Neighbors returns the in-bounds positions directly above, below, left and
+// right of (x, y) whose character satisfies match, in the order of Dirs.
+func (g *Grid) Neighbors(x, y int, match func(byte) bool) []types.Point2D {
+	out := make([]types.Point2D, 0, 4)
+	for _, d := range Dirs {
+		nx, ny := d.Move(x, y)
+		if g.InBounds(nx, ny) && match(g.At(nx, ny)) {
+			out = append(out, types.Point2D{X: nx, Y: ny})
+		}
+	}
+	return out
+}
+
+// Neighbors8 is like Neighbors but also includes the four diagonals.
+func (g *Grid) Neighbors8(x, y int, match func(byte) bool) []types.Point2D {
+	out := make([]types.Point2D, 0, 8)
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			if (dx != 0 || dy != 0) && g.InBounds(x+dx, y+dy) && match(g.At(x+dx, y+dy)) {
+				out = append(out, types.Point2D{X: x + dx, Y: y + dy})
+			}
+		}
+	}
+	return out
 }
 
 // Count returns how many characters satisfy match.
