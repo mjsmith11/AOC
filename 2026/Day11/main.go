@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/mjsmith11/AOC/lib/input"
+	"github.com/mjsmith11/AOC/lib/interval"
 )
 
 func main() {
@@ -19,135 +19,78 @@ func part1() int {
 	return c.run()
 }
 
-type accRange struct {
-	hi int
-	lo int
-}
-
-func (r *accRange) isValid() bool {
-	return r.lo <= r.hi
-}
-
 const wide = 1_000_000_000_000_000
 
-// intersect returns the overlap of a and b. The result may be invalid (empty).
-func intersect(a, b accRange) accRange {
-	lo := max(a.lo, b.lo)
-	hi := min(a.hi, b.hi)
-	return accRange{
-		hi: hi,
-		lo: lo,
-	}
-}
-
 // condTrueRange returns the interval of acc values for which inst's condition holds.
-// No condition => everything, i.e. [-wide, wide].
-func condTrueRange(inst instruction) accRange {
-	if inst.condOp == "" {
-		return accRange{lo: -wide, hi: wide}
+// No condition => everything.
+func condTrueRange(inst instruction) interval.Range {
+	switch inst.condOp {
+	case "":
+		return interval.Range{Lo: -wide, Hi: wide}
+	case lt:
+		return interval.Range{Lo: -wide, Hi: inst.condRight - 1}
+	case gt:
+		return interval.Range{Lo: inst.condRight + 1, Hi: wide}
 	}
-	if inst.condOp == lt {
-		return accRange{
-			lo: -1 * wide,
-			hi: inst.condRight - 1,
-		}
-	} else {
-		return accRange{
-			lo: inst.condRight + 1,
-			hi: wide,
-		}
-	}
+	panic("unknown condition operator: " + string(inst.condOp))
 }
 
 // condFalseRange returns the interval of acc values for which inst's condition is false.
-// No condition => nothing (return an invalid range such as lo: 1, hi: 0).
-func condFalseRange(inst instruction) accRange {
-	if inst.condOp == "" {
-		return accRange{lo: 1, hi: 0}
+// No condition => nothing.
+func condFalseRange(inst instruction) interval.Range {
+	switch inst.condOp {
+	case "":
+		return interval.Empty
+	case lt:
+		return interval.Range{Lo: inst.condRight, Hi: wide}
+	case gt:
+		return interval.Range{Lo: -wide, Hi: inst.condRight}
 	}
-	if inst.condOp == lt {
-		return accRange{
-			lo: inst.condRight,
-			hi: wide,
-		}
-	} else {
-		return accRange{
-			lo: -1 * wide,
-			hi: inst.condRight,
-		}
-	}
+	panic("unknown condition operator: " + string(inst.condOp))
 }
 
 // invert maps a range of post-instruction values to the range of
 // pre-instruction values, assuming the instruction ran.
-func (r accRange) invert(inst instruction) accRange {
-	if inst.op == add {
-		return accRange{
-			lo: r.lo - inst.opRight,
-			hi: r.hi - inst.opRight,
-		}
-	} else {
-		newLo := inst.opLeft - r.hi
-		newHi := inst.opLeft - r.lo
-		return accRange{
-			lo: newLo,
-			hi: newHi,
-		}
+func invert(r interval.Range, inst instruction) interval.Range {
+	switch inst.op {
+	case add:
+		return r.Shift(-inst.opRight)
+	case sub:
+		return r.Reflect(inst.opLeft)
 	}
+	panic("unknown operator: " + string(inst.op))
 }
 
-// predecessorRanges: every range of acc values that could precede inst,
-// given post-instruction range r. Drop invalid (empty) results.
-func predecessorRanges(inst instruction, r accRange) []accRange {
-	res := make([]accRange, 0, 2)
-	// Case 1: the instruction ran.
-	ran := intersect(r.invert(inst), condTrueRange(inst))
-	if ran.isValid() {
+// predecessorRanges returns every range of acc values that could precede inst,
+// given post-instruction range r. Empty results are dropped.
+func predecessorRanges(inst instruction, r interval.Range) []interval.Range {
+	res := make([]interval.Range, 0, 2)
+
+	// The instruction ran.
+	if ran := interval.Intersect(invert(r, inst), condTrueRange(inst)); ran.IsValid() {
 		res = append(res, ran)
 	}
 
-	// Case 2: the instruction was skipped.
-	skipped := intersect(r, condFalseRange(inst))
-	if skipped.isValid() {
+	// The instruction was skipped.
+	if skipped := interval.Intersect(r, condFalseRange(inst)); skipped.IsValid() {
 		res = append(res, skipped)
 	}
 	return res
 }
 
-// mergeRanges sorts by lo and folds together overlapping or touching ranges
-// (next.lo <= cur.hi+1), returning a minimal disjoint list.
-func mergeRanges(rs []accRange) []accRange {
-	if len(rs) == 0 {
-		return rs
-	}
-	sort.Slice(rs, func(i, j int) bool { return rs[i].lo < rs[j].lo })
-	out := []accRange{rs[0]}
-	for _, r := range rs[1:] {
-		last := &out[len(out)-1]
-		if r.lo <= last.hi+1 {
-			last.hi = max(last.hi, r.hi)
-		} else {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
+// part2 works backwards from item 2026, tracking the set of acc values that
+// could lead to it as a list of disjoint ranges.
 func part2() int {
 	instructions := readInput()
-	current := []accRange{{lo: 2026, hi: 2026}}
+	current := []interval.Range{{Lo: 2026, Hi: 2026}}
 	for i := len(instructions) - 1; i >= 0; i-- {
-		next := make([]accRange, 0, len(current)*2)
+		var next []interval.Range
 		for _, r := range current {
 			next = append(next, predecessorRanges(instructions[i], r)...)
 		}
-		current = mergeRanges(next)
+		current = interval.Merge(next)
 	}
-	total := 0
-	for _, r := range current {
-		total += r.hi - r.lo + 1
-	}
-	return total
+	return interval.TotalLen(current)
 }
 
 type computer struct {
